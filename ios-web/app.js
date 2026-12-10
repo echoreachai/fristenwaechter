@@ -21,7 +21,7 @@ const IMPRINT_URL = "https://echoreachai.github.io/fristenwaechter/impressum.htm
 
 // Stand der iOS-Webdateien — steht unten im Menü, damit man in TestFlight
 // sofort sieht, ob der neue Build läuft.
-const APP_WEB_VERSION = "2026-11-25a";
+const APP_WEB_VERSION = "2026-12-10a";
 
 // In der iOS-App stellt die Capacitor-Bridge nur window.Capacitor.nativePromise
 // bereit. Capacitor.registerPlugin() gibt es dort NICHT — das kommt aus dem
@@ -1268,6 +1268,8 @@ function loadEntries() {
 function saveEntries(entries) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    // iOS-App: lokale Erinnerungen neu einplanen (siehe "lokale Erinnerungen")
+    if (typeof window.fwRemindersChanged === "function") window.fwRemindersChanged();
     return true;
   } catch (e) {
     showError("Speichern fehlgeschlagen (evtl. Speicher voll). Alte Belege ggf. löschen.");
@@ -2733,6 +2735,7 @@ const notifBanner = $("#fw-notif-banner");
 const notifBtn = $("#fw-notif-btn");
 
 function updateNotifBanner() {
+  if (IS_IOS_APP) { updateIosNotifBanner(); return; }
   if (!("Notification" in window)) { notifBanner.style.display = "none"; return; }
   if (Notification.permission === "granted") { notifBanner.style.display = "none"; return; }
   if (Notification.permission === "denied") {
@@ -2746,6 +2749,7 @@ function updateNotifBanner() {
   notifBanner.style.display = "flex";
 }
 notifBtn.addEventListener("click", async () => {
+  if (IS_IOS_APP) { requestReminderPermission(); return; }
   const perm = await Notification.requestPermission();
   updateNotifBanner();
   if (perm === "granted") checkAndNotify(true);
@@ -2796,6 +2800,246 @@ async function registerPeriodicSync() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") checkAndNotify();
 });
+
+/* ---------- iOS: lokale Erinnerungen pro Eintrag (7 / 5 / 3 / 0 Tage) ----------
+   Nur in der iOS-App. Die App plant die Erinnerungen direkt im Betriebssystem
+   ein (Capacitor-Plugin LocalNotifications). Sie kommen auch, wenn die App
+   geschlossen ist und kein Internet da ist. Es gibt keinen Server.
+
+   - Pro offenem Eintrag: 7, 5 und 3 Tage vorher sowie am Fristtag, je 9:00 Uhr.
+   - Mehrere Fristen mit Erinnerung zur selben Zeit -> eine gebündelte Mitteilung.
+   - iOS erlaubt pro App höchstens 64 geplante Mitteilungen. Geplant werden
+     daher immer nur die zeitlich nächsten; bei jedem Speichern und jedem
+     Öffnen der App wird alles neu berechnet und nachgefüllt.
+   - IDs ab 90000 sind für Test-Mitteilungen reserviert und werden beim
+     Neuberechnen nicht gelöscht. */
+const LocalNotif = IS_IOS_APP ? nativePlugin("LocalNotifications") : null;
+const REMINDER_STAGES = [7, 5, 3, 0];
+const REMINDER_HOUR = 9;
+const REMINDER_MAX = 58; // + 1 Hinweis + 4 Test-Mitteilungen = 63 < iOS-Limit 64
+const REMINDER_TEST_ID_BASE = 90000;
+let reminderPermission = "prompt"; // "granted" | "denied" | "prompt"
+let reminderSyncTimer = null;
+let reminderSyncRunning = false;
+let reminderSyncAgain = false;
+
+function reminderDate(deadlineISO, daysBefore) {
+  const d = parseISO(deadlineISO);
+  d.setDate(d.getDate() - daysBefore);
+  d.setHours(REMINDER_HOUR, 0, 0, 0);
+  return d;
+}
+function reminderStageText(daysBefore) {
+  if (daysBefore === 0) return "endet heute";
+  if (daysBefore === 1) return "endet morgen";
+  return `endet in ${daysBefore} Tagen`;
+}
+function reminderEntryName(e) {
+  const name = (e.produkt || "").trim();
+  return name || (TYPE_META[e.type] ? TYPE_META[e.type].label : "Eintrag");
+}
+
+// Alle künftigen Erinnerungen, zeitlich sortiert und nach Zeitpunkt gebündelt.
+function buildReminderPlan(list) {
+  const now = Date.now() + 30 * 1000; // nichts planen, was sofort feuern würde
+  const byTime = new Map();
+  for (const e of list || []) {
+    if (!e || e.status === "erledigt" || !/^\d{4}-\d{2}-\d{2}$/.test(e.deadline || "")) continue;
+    for (const stage of REMINDER_STAGES) {
+      const at = reminderDate(e.deadline, stage);
+      if (at.getTime() <= now) continue;
+      const key = at.getTime();
+      if (!byTime.has(key)) byTime.set(key, { at, items: [] });
+      byTime.get(key).items.push({ entry: e, stage });
+    }
+  }
+  return [...byTime.values()].sort((a, b) => a.at - b.at);
+}
+
+function reminderNotification(slot, id) {
+  const items = slot.items;
+  if (items.length === 1) {
+    const { entry, stage } = items[0];
+    const label = TYPE_META[entry.type] ? TYPE_META[entry.type].label : "Frist";
+    return {
+      id,
+      title: stage === 0 ? `⏰ Heute: ${reminderEntryName(entry)}` : `Fristen-Wächter: ${reminderEntryName(entry)}`,
+      body: `${label} – Frist ${reminderStageText(stage)} (${formatDate(entry.deadline)}).`,
+      schedule: { at: slot.at, allowWhileIdle: true },
+      extra: { entryId: entry.id },
+    };
+  }
+  const today = items.filter((i) => i.stage === 0).length;
+  const lines = items
+    .slice()
+    .sort((a, b) => a.stage - b.stage)
+    .slice(0, 4)
+    .map((i) => `${reminderEntryName(i.entry)}: ${reminderStageText(i.stage)}`);
+  if (items.length > 4) lines.push(`… und ${items.length - 4} weitere`);
+  return {
+    id,
+    title: today > 0 ? `⏰ ${items.length} Fristen – ${today} davon heute` : `Fristen-Wächter: ${items.length} Fristen stehen an`,
+    body: lines.join("\n"),
+    schedule: { at: slot.at, allowWhileIdle: true },
+  };
+}
+
+async function refreshReminderPermission() {
+  if (!LocalNotif) return reminderPermission;
+  try {
+    const res = await LocalNotif.checkPermissions();
+    const state = res && res.display;
+    reminderPermission = state === "granted" ? "granted" : state === "denied" ? "denied" : "prompt";
+  } catch (err) {
+    console.warn("Mitteilungs-Berechtigung nicht lesbar:", err);
+  }
+  return reminderPermission;
+}
+
+async function syncNativeReminders() {
+  if (!LocalNotif) return;
+  if (reminderSyncRunning) { reminderSyncAgain = true; return; }
+  reminderSyncRunning = true;
+  try {
+    if ((await refreshReminderPermission()) !== "granted") return;
+    // Bisher geplante Erinnerungen (ohne Test-Mitteilungen) entfernen ...
+    const pending = await LocalNotif.getPending();
+    const oldIds = ((pending && pending.notifications) || [])
+      .map((n) => Number(n.id))
+      .filter((id) => Number.isFinite(id) && id >= 1 && id < REMINDER_TEST_ID_BASE);
+    if (oldIds.length) await LocalNotif.cancel({ notifications: oldIds.map((id) => ({ id })) });
+
+    // ... und die zeitlich nächsten neu planen.
+    const plan = buildReminderPlan(entries);
+    const slots = plan.slice(0, REMINDER_MAX);
+    const notifications = slots.map((slot, i) => reminderNotification(slot, i + 1));
+    if (plan.length > REMINDER_MAX && slots.length) {
+      // Letzte Mitteilung im Fenster: daran erinnern, die App zu öffnen,
+      // damit die weiteren Erinnerungen eingeplant werden.
+      const last = slots[slots.length - 1].at;
+      notifications.push({
+        id: REMINDER_MAX + 1,
+        title: "Fristen-Wächter",
+        body: "Öffne kurz die App, damit deine nächsten Erinnerungen eingeplant werden.",
+        schedule: { at: new Date(last.getTime() + 60 * 60 * 1000), allowWhileIdle: true },
+      });
+    }
+    if (notifications.length) await LocalNotif.schedule({ notifications });
+  } catch (err) {
+    console.warn("Erinnerungen konnten nicht geplant werden:", err);
+  } finally {
+    reminderSyncRunning = false;
+    if (reminderSyncAgain) { reminderSyncAgain = false; scheduleReminderSync(); }
+  }
+}
+function scheduleReminderSync() {
+  if (!LocalNotif) return;
+  clearTimeout(reminderSyncTimer);
+  reminderSyncTimer = setTimeout(syncNativeReminders, 400);
+}
+// Wird von saveEntries() aufgerufen (dort per window, weil saveEntries
+// früher im Skript steht als dieser Block).
+window.fwRemindersChanged = scheduleReminderSync;
+
+async function requestReminderPermission() {
+  if (!LocalNotif) return false;
+  try {
+    const res = await LocalNotif.requestPermissions();
+    reminderPermission = res && res.display === "granted" ? "granted" : "denied";
+  } catch (err) {
+    console.warn("Mitteilungs-Berechtigung abgelehnt/fehlgeschlagen:", err);
+    await refreshReminderPermission();
+  }
+  updateNotifBanner();
+  if (reminderPermission === "granted") {
+    await syncNativeReminders();
+    showToast("🔔 Erinnerungen sind aktiv: 7, 5 und 3 Tage vorher und am Fristtag.");
+    return true;
+  }
+  return false;
+}
+
+function updateIosNotifBanner() {
+  const span = notifBanner.querySelector("span");
+  if (reminderPermission === "granted") { notifBanner.style.display = "none"; return; }
+  if (reminderPermission === "denied") {
+    span.textContent = "Mitteilungen sind aus. Aktiviere sie unter Einstellungen → Apps → Fristen-Wächter → Mitteilungen, um an Fristen erinnert zu werden.";
+    notifBtn.style.display = "none";
+    notifBanner.style.display = "flex";
+    return;
+  }
+  // Erst fragen, wenn es etwas zu erinnern gibt.
+  if (!entries.some((e) => e.status !== "erledigt")) { notifBanner.style.display = "none"; return; }
+  span.textContent = "Erinnerungen aktivieren: 7, 5 und 3 Tage vor jeder Frist und am Fristtag.";
+  notifBtn.style.display = "inline-block";
+  notifBanner.style.display = "flex";
+}
+
+// Menüpunkt "Erinnerungen": Status anzeigen und auf Wunsch eine Testfolge senden.
+async function openReminderInfo() {
+  menuDropdown.style.display = "none";
+  await refreshReminderPermission();
+  if (reminderPermission !== "granted") {
+    if (reminderPermission === "denied") {
+      window.alert("Mitteilungen sind für Fristen-Wächter ausgeschaltet.\n\nEinstellungen → Apps → Fristen-Wächter → Mitteilungen → „Mitteilungen erlauben“.");
+      return;
+    }
+    if (window.confirm("Fristen-Wächter erinnert dich 7, 5 und 3 Tage vor jeder Frist und am Fristtag um 9:00 Uhr.\n\nErinnerungen jetzt aktivieren?")) {
+      await requestReminderPermission();
+    }
+    return;
+  }
+  await syncNativeReminders();
+  let pendingCount = 0;
+  let next = null;
+  try {
+    const pending = await LocalNotif.getPending();
+    const list = ((pending && pending.notifications) || []).filter((n) => Number(n.id) < REMINDER_TEST_ID_BASE);
+    pendingCount = list.length;
+  } catch (err) { /* nur Anzeige */ }
+  const plan = buildReminderPlan(entries);
+  if (plan.length) next = plan[0];
+  const nextText = next
+    ? `Nächste: ${next.at.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}, ${pad(REMINDER_HOUR)}:00 Uhr – ${next.items.length === 1 ? reminderEntryName(next.items[0].entry) : `${next.items.length} Fristen`}`
+    : "Zurzeit steht keine Erinnerung an.";
+  const msg = `🔔 Erinnerungen sind aktiv\n\nZeitpunkte: 7, 5 und 3 Tage vorher und am Fristtag, jeweils 9:00 Uhr.\nGeplant: ${pendingCount} Mitteilung${pendingCount === 1 ? "" : "en"}\n${nextText}\n\nTest: Die vier Erinnerungen für ${entries.some((e) => e.status !== "erledigt") ? "deine nächste Frist" : "einen Beispiel-Eintrag"} in den nächsten 4 Minuten (eine pro Minute) senden?`;
+  if (!window.confirm(msg)) return;
+  await sendReminderTest();
+}
+
+async function sendReminderTest() {
+  const open = entries
+    .filter((e) => e.status !== "erledigt" && /^\d{4}-\d{2}-\d{2}$/.test(e.deadline || ""))
+    .sort((a, b) => parseISO(a.deadline) - parseISO(b.deadline));
+  const sample = open[0] || { id: "test", type: "retoure", produkt: "Beispiel: Winterjacke", deadline: toISO(new Date()) };
+  const now = Date.now();
+  const notifications = REMINDER_STAGES.map((stage, i) => {
+    const n = reminderNotification({ at: new Date(now + (i + 1) * 60 * 1000), items: [{ entry: sample, stage }] }, REMINDER_TEST_ID_BASE + 1 + i);
+    n.title = `[Test] ${n.title}`;
+    return n;
+  });
+  try {
+    await LocalNotif.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+    await LocalNotif.schedule({ notifications });
+    window.alert("Test geplant: 4 Mitteilungen, die erste in etwa 1 Minute.\n\nDu kannst die App jetzt schließen oder das iPhone sperren.");
+  } catch (err) {
+    console.warn("Test-Erinnerung fehlgeschlagen:", err);
+    window.alert("Die Test-Mitteilungen konnten nicht geplant werden.");
+  }
+}
+
+if (LocalNotif) {
+  const menuReminders = $("#menu-reminders");
+  if (menuReminders) {
+    menuReminders.style.display = "";
+    menuReminders.addEventListener("click", openReminderInfo);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    refreshReminderPermission().then(() => { updateNotifBanner(); syncNativeReminders(); });
+  });
+  refreshReminderPermission().then(() => { updateNotifBanner(); syncNativeReminders(); });
+}
 
 /* ---------- Backup: Export & Import (optional passwortverschlüsselt) ----------
    Format: JSON-Wrapper { app, version, encrypted, ... , data }.
