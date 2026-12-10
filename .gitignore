@@ -1,0 +1,7 @@
+# Build-Hilfsdateien (werden in Codemagic erzeugt)
+node_modules/
+www/
+
+# Signierschlüssel nie ins Repo
+*.keystore
+*.jks

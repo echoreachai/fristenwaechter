@@ -70,3 +70,56 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  # Android-App (Capacitor) – ersetzt später die TWA aus dem Ordner android/.
+  # Das Capacitor-Projekt liegt in android-app/, der alte TWA-Ordner android/
+  # bleibt unverändert als Rückfallebene.
+  # Startet nur von Hand in Codemagic ("Start new build"), nicht bei jedem Push.
+  android-capacitor-build:
+    name: Android Capacitor Build
+    max_build_duration: 60
+    instance_type: linux_x2
+
+    environment:
+      android_signing:
+        # Name, unter dem android.keystore in Codemagic hochgeladen wurde
+        # (Team settings > Code signing identities > Android keystores)
+        - fristenwaechter_upload
+      vars:
+        # Anzeige-Version im Play Store (versionName)
+        APP_VERSION: "2.0"
+        # versionCode = VERSION_CODE_BASE + Codemagic-Buildnummer.
+        # Muss höher sein als jede bisher bei Google Play hochgeladene Version
+        # (TWA zuletzt 10, Staging-Tests ab 101).
+        VERSION_CODE_BASE: "200"
+      node: 22
+      java: 21
+
+    scripts:
+      - name: Install npm dependencies
+        script: npm ci || npm install
+
+      - name: Prepare web files for Capacitor (www)
+        script: |
+          rm -rf www && mkdir -p www
+          cp index.html app.js styles.css manifest.json datenschutz.html impressum.html support.html www/
+          cp -R icons www/
+          # Android-Version (Erinnerungen, Google-Play-Kauf) überschreibt die Web-Dateien.
+          cp android-web/index.html android-web/app.js android-web/styles.css www/
+
+      - name: Sync Capacitor Android platform
+        script: npx cap sync android
+
+      - name: Build Android App Bundle (.aab) and APK
+        script: |
+          VERSION_CODE=$((VERSION_CODE_BASE + BUILD_NUMBER))
+          echo "versionName=$APP_VERSION versionCode=$VERSION_CODE"
+          cd android-app
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease \
+            -PversionCode=$VERSION_CODE \
+            -PversionName=$APP_VERSION
+
+    artifacts:
+      - android-app/app/build/outputs/bundle/release/*.aab
+      - android-app/app/build/outputs/apk/release/*.apk

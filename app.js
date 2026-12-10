@@ -21,7 +21,7 @@ const IMPRINT_URL = "https://echoreachai.github.io/fristenwaechter/impressum.htm
 
 // Stand der iOS-Webdateien — steht unten im Menü, damit man in TestFlight
 // sofort sieht, ob der neue Build läuft.
-const APP_WEB_VERSION = "2026-11-25a";
+const APP_WEB_VERSION = "2026-12-10b";
 
 // In der iOS-App stellt die Capacitor-Bridge nur window.Capacitor.nativePromise
 // bereit. Capacitor.registerPlugin() gibt es dort NICHT — das kommt aus dem
@@ -2943,6 +2943,7 @@ $("#export-confirm").addEventListener("click", async () => {
     const blob = new Blob([JSON.stringify(wrapper)], { type: "application/json" });
     await deliverFile(blob, `fristen-waechter-backup-${toISO(new Date())}.json`, "Fristen-Wächter Backup");
     exportOverlay.style.display = "none";
+    if (typeof window.fwBackupDone === "function") window.fwBackupDone();
   } catch (e) {
     console.warn("Backup-Export fehlgeschlagen:", e);
     exportError.textContent = IS_IOS_APP ? fileErrorMessage(e) : "Backup konnte nicht erstellt werden.";
@@ -4224,3 +4225,49 @@ if ("serviceWorker" in navigator) {
 updateNotifBanner();
 render();
 checkAndNotify();
+
+/* ---------- Android-TWA: Hinweis auf Backup vor dem großen Update ----------
+   Die Android-App wird von der TWA (Webseite in Chrome) auf eine eigene
+   App mit Erinnerungen umgestellt. Die neue App hat einen eigenen Speicher;
+   die Einträge aus der TWA kommen NICHT automatisch mit. Deshalb bittet die
+   TWA vorher um ein Backup. Nur in der Android-TWA sichtbar, nicht im
+   Browser und nicht in der iOS-App.
+   - „Backup speichern“ öffnet den Export; nach einem Backup 7 Tage Ruhe
+   - „Später“ blendet den Hinweis für 2 Tage aus */
+const MIGRATION_SNOOZE_KEY = "fw_migration_snooze_until";
+function migrationSnooze(days) {
+  try { localStorage.setItem(MIGRATION_SNOOZE_KEY, String(Date.now() + days * 86400000)); } catch (err) { /* egal */ }
+}
+function updateMigrationBanner() {
+  const banner = document.getElementById("fw-migration-banner");
+  if (!banner) return;
+  let snoozed = false;
+  try { snoozed = Date.now() < Number(localStorage.getItem(MIGRATION_SNOOZE_KEY) || 0); } catch (err) { /* egal */ }
+  banner.style.display = entries.length > 0 && !snoozed ? "flex" : "none";
+}
+if (IS_ANDROID_TWA) {
+  const banner = document.createElement("div");
+  banner.className = "fw-notif-banner";
+  banner.id = "fw-migration-banner";
+  banner.setAttribute("role", "status");
+  banner.style.display = "none";
+  banner.innerHTML = '<span><strong>Wichtig:</strong> Bald kommt ein großes Update dieser App (mit Erinnerungen vor jeder Frist). Deine Einträge werden dabei nicht automatisch übernommen. Speichere bitte jetzt ein Backup – nach dem Update spielst du es über Menü → „Backup importieren“ wieder ein. Tipp: mit Passwort sichern, dann kommen auch gespeicherte Zugangsdaten mit.</span>' +
+    '<button type="button" id="fw-migration-backup">Backup speichern</button>' +
+    '<button type="button" id="fw-migration-later" style="background:transparent;color:inherit;border:1px solid currentColor">Später</button>';
+  const notifBannerEl = document.getElementById("fw-notif-banner");
+  notifBannerEl.parentNode.insertBefore(banner, notifBannerEl);
+  banner.style.flexWrap = "wrap";
+  document.getElementById("fw-migration-backup").addEventListener("click", () => {
+    document.getElementById("menu-export").click();
+  });
+  document.getElementById("fw-migration-later").addEventListener("click", () => {
+    migrationSnooze(2);
+    updateMigrationBanner();
+  });
+  window.fwBackupDone = () => {
+    migrationSnooze(7);
+    updateMigrationBanner();
+    showToast("✅ Backup gespeichert. Nach dem Update über Menü → „Backup importieren“ einspielen.");
+  };
+  updateMigrationBanner();
+}

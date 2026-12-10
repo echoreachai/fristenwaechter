@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fristen-Wächter</string>
+    <string name="title_activity_main">Fristen-Wächter</string>
+    <string name="package_name">com.echoreach.fristenwaechter</string>
+    <string name="custom_url_scheme">com.echoreach.fristenwaechter</string>
+</resources>

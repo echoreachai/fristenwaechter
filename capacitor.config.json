@@ -2,10 +2,20 @@
   "appId": "com.echoreach.fristenwaechter",
   "appName": "Fristen-Wächter",
   "webDir": "www",
+  "android": {
+    "path": "android-app",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
   "plugins": {
     "StatusBar": {
       "overlaysWebView": true,
       "style": "DEFAULT"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_fristen",
+      "iconColor": "#1D2B3A"
     }
   }
 }
