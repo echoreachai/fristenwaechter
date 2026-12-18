@@ -14,8 +14,13 @@
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile,LineNumberTable
 
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
-#-renamesourcefileattribute SourceFile
+-renamesourcefileattribute SourceFile
+
+# Bewusst KEINE breiten Regeln wie "-keep class com.getcapacitor.** { *; }" oder
+# "-dontobfuscate": die würden die Play-Werte für Verschleierung/Optimierung wieder drücken.
+# Falls nach dem Umstieg ein Plugin im Release-Build ausfällt, hier nur eine enge Regel
+# für genau dieses Paket ergänzen.

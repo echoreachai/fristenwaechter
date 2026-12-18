@@ -38,8 +38,12 @@ android {
             if (cmKeystore) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8: Code verkleinern, optimieren und verschleiern (Play-Vitals "DEX-Codeoptimierung").
+            // proguard-android-optimize.txt statt proguard-android.txt, weil Letztere -dontoptimize enthält.
+            // Capacitor und seine Plugins bringen ihre eigenen Keep-Regeln mit (consumer rules).
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
