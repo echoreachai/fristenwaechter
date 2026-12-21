@@ -9,6 +9,11 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>de</string>
+		<string>en</string>
+		<string>es</string>
+		<string>el</string>
+		<string>uk</string>
+		<string>hy</string>
 	</array>
 	<key>CFBundleDisplayName</key>
         <string>Fristen-Wächter</string>
