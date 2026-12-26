@@ -868,6 +868,9 @@ body{
 }
 .fw-seg-opt input:checked + span::before{ content: "✓ "; white-space: pre; }
 .fw-seg-opt input:focus-visible + span{ outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Sprachwahl: Optionen untereinander, Text darf umbrechen */
+.fw-seg-stack{ flex-direction: column; }
+.fw-seg-stack .fw-seg-opt span{ white-space: normal; }
 .fw-a11y-preview{
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -985,3 +988,7 @@ body{
 .fw-btn-secondary.danger{ color: var(--red); border-color: var(--red); }
 :root[data-contrast="more"] .fw-zugang-box,
 :root[data-contrast="more"] .fw-zugang-row{ border-width: 2px; border-color: var(--line); }
+
+/* Lange Wörter (z. B. Armenisch) dürfen das Kategorie-Raster nicht verbreitern */
+.fw-type-opt{ min-width: 0; padding-left: 3px; padding-right: 3px; overflow-wrap: anywhere; }
+:lang(hy) .fw-type-opt{ font-size: calc(11px * var(--fs)); }

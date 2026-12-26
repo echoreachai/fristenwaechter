@@ -2,6 +2,11 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
+  <!-- Content-Security-Policy: nur eigene Dateien + die CDN-Bibliotheken (jsPDF, pdf.js, Tesseract
+       inkl. Sprachdaten, alle über cdn.jsdelivr.net). Kein Inline-JavaScript; Inline-Styles bleiben
+       erlaubt (style-Attribute im Markup). 'wasm-unsafe-eval' braucht die Texterkennung (WebAssembly).
+       capacitor://localhost ist die Adresse der App selbst (zusätzlich zu 'self' genannt). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor://localhost; script-src 'self' capacitor://localhost 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' capacitor://localhost blob: https://cdn.jsdelivr.net; connect-src 'self' capacitor://localhost https://cdn.jsdelivr.net; style-src 'self' capacitor://localhost 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' capacitor://localhost https://fonts.gstatic.com; img-src 'self' capacitor://localhost data: blob:; frame-src 'self' data: blob:; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />
   <!-- iOS-App: kein Seiten-Zoom (WKWebView blieb nach dem Reinzoomen hängen). Belege lassen sich im Beleg-Viewer per Tippen vergrößern. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Fristen-Wächter</title>
@@ -13,24 +18,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <script>
-    // Bedienungshilfen so früh wie möglich anwenden, damit beim Start nichts hell aufblitzt.
-    // Die eigentliche Logik (inkl. Live-Umschalten) steckt in app.js -> applyA11y().
-    (function () {
-      try {
-        var s = JSON.parse(localStorage.getItem("fw_a11y") || "{}"), d = document.documentElement;
-        var mm = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
-        var t = (s.theme === "dark" || s.theme === "light") ? s.theme : (mm("(prefers-color-scheme: dark)") ? "dark" : "light");
-        var c = (s.contrast === "more" || s.contrast === "normal") ? s.contrast : (mm("(prefers-contrast: more)") ? "more" : "normal");
-        d.setAttribute("data-theme", t);
-        d.setAttribute("data-contrast", c);
-        d.setAttribute("data-motion", s.motion === "reduce" || mm("(prefers-reduced-motion: reduce)") ? "reduce" : "auto");
-        var f = parseFloat(s.textSize);
-        if (f >= 0.85 && f <= 1.6) d.style.setProperty("--fs", String(f));
-        if (t === "dark") { var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#171E27"); }
-      } catch (e) {}
-    })();
-  </script>
+  <!-- Sprache + frühe Bedienungshilfen (vorher Inline-Skript; wegen der CSP ausgelagert) -->
+  <script src="i18n.js"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -50,6 +39,7 @@
           <button class="fw-menu-item" id="menu-garantie">🛡️ Garantie-Archiv</button>
           <button class="fw-menu-item" id="menu-reminders" style="display:none">🔔 Erinnerungen</button>
           <button class="fw-menu-item" id="menu-a11y">🎨 Darstellung &amp; Bedienungshilfen</button>
+          <button class="fw-menu-item" id="menu-lang">🌐 Sprache / Language</button>
           <button class="fw-menu-item" id="menu-pro" style="display:none">⭐ Fristen-Wächter Pro</button>
           <button class="fw-menu-item" id="menu-feedback">💬 Feedback senden</button>
           <button class="fw-menu-item" id="menu-legal" style="display:none">📄 Datenschutz &amp; Impressum</button>
@@ -579,6 +569,34 @@
     </div>
   </div>
 
+  <!-- Sprache / Language -->
+  <div class="fw-overlay" id="lang-overlay" style="display:none">
+    <div class="fw-modal">
+      <div class="fw-modal-header-row">
+        <div>
+          <h2 class="fw-modal-title">🌐 Sprache / Language</h2>
+        </div>
+        <button type="button" class="fw-viewer-close" id="lang-close" aria-label="Schließen">✕</button>
+      </div>
+      <fieldset class="fw-seg-group" aria-label="Sprache / Language">
+        <div class="fw-seg fw-seg-stack">
+          <label class="fw-seg-opt"><input type="radio" name="fw-lang" value="auto" /><span>Automatisch (Gerätesprache)</span></label>
+          <label class="fw-seg-opt" lang="de"><input type="radio" name="fw-lang" value="de" /><span>Deutsch</span></label>
+          <label class="fw-seg-opt" lang="en"><input type="radio" name="fw-lang" value="en" /><span>English</span></label>
+          <label class="fw-seg-opt" lang="es"><input type="radio" name="fw-lang" value="es" /><span>Español</span></label>
+          <label class="fw-seg-opt" lang="el"><input type="radio" name="fw-lang" value="el" /><span>Ελληνικά</span></label>
+          <label class="fw-seg-opt" lang="uk"><input type="radio" name="fw-lang" value="uk" /><span>Українська</span></label>
+          <label class="fw-seg-opt" lang="hy"><input type="radio" name="fw-lang" value="hy" /><span>Հայերեն</span></label>
+        </div>
+      </fieldset>
+      <p class="fw-hint">Die App startet danach kurz neu. Kündigungs- und Einspruchsschreiben bleiben auf Deutsch, weil sie an deutsche Anbieter und Behörden gehen.</p>
+      <div class="fw-modal-actions">
+        <button type="button" class="fw-btn-secondary" id="lang-cancel">Abbrechen</button>
+        <button type="button" class="fw-btn-primary" id="lang-apply">Übernehmen</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Alternativen vergleichen -->
   <div class="fw-overlay" id="compare-overlay" style="display:none">
     <div class="fw-modal">
@@ -685,17 +703,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>
-  <script type="module">
-    // pdf.js 4.x+ liefert nur noch ES-Module aus (kein klassisches <script src> mehr
-    // möglich) — dieser kleine Wrapper macht die Bibliothek trotzdem als globales
-    // "pdfjsLib" verfügbar, damit app.js unverändert darauf zugreifen kann.
-    // Der Worker-Pfad wird HIER gesetzt: Module laufen erst nach app.js,
-    // dort wäre pdfjsLib beim Start noch nicht vorhanden.
-    import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.155/build/pdf.min.mjs";
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.9.155/build/pdf.worker.min.mjs";
-    window.pdfjsLib = pdfjsLib;
-    window.dispatchEvent(new Event("pdfjs-ready"));
-  </script>
+  <!-- pdf.js (ES-Modul) lädt app.js bei Bedarf selbst nach, siehe ensurePdfjs() -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
   <script src="app.js"></script>
 </body>

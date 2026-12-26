@@ -18,7 +18,7 @@ workflows:
         XCODE_SCHEME: "App"
         # Versionsnummer im App Store. Bei jedem neuen Update erhöhen
         # (1.1 -> 1.2 -> 1.3 ...) und genauso in App Store Connect anlegen.
-        APP_VERSION: "1.5"
+        APP_VERSION: "1.6"
       node: latest
       xcode: latest
 
@@ -36,7 +36,7 @@ workflows:
       - name: Prepare static PWA for Capacitor (www)
         script: |
           rm -rf www && mkdir -p www
-          cp index.html app.js styles.css sw.js manifest.json datenschutz.html impressum.html www/
+          cp index.html app.js i18n.js styles.css sw.js manifest.json datenschutz.html impressum.html www/
           cp -R icons www/
           # iOS-Version (mit In-App-Kauf) überschreibt die Web-Dateien.
           # Die Web-PWA im Repo-Hauptordner bleibt dadurch unverändert.
@@ -87,7 +87,7 @@ workflows:
         - fristenwaechter_upload
       vars:
         # Anzeige-Version im Play Store (versionName)
-        APP_VERSION: "2.0"
+        APP_VERSION: "2.1"
         # versionCode = VERSION_CODE_BASE + Codemagic-Buildnummer.
         # Muss höher sein als jede bisher bei Google Play hochgeladene Version
         # (TWA zuletzt 10, Staging-Tests ab 101).
@@ -102,7 +102,7 @@ workflows:
       - name: Prepare web files for Capacitor (www)
         script: |
           rm -rf www && mkdir -p www
-          cp index.html app.js styles.css manifest.json datenschutz.html impressum.html support.html www/
+          cp index.html app.js i18n.js styles.css manifest.json datenschutz.html impressum.html support.html www/
           cp -R icons www/
           # Android-Version (Erinnerungen, Google-Play-Kauf) überschreibt die Web-Dateien.
           cp android-web/index.html android-web/app.js android-web/styles.css www/
