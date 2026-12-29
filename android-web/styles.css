@@ -992,3 +992,23 @@ body{
 /* Lange Wörter (z. B. Armenisch) dürfen das Kategorie-Raster nicht verbreitern */
 .fw-type-opt{ min-width: 0; padding-left: 3px; padding-right: 3px; overflow-wrap: anywhere; }
 :lang(hy) .fw-type-opt{ font-size: calc(11px * var(--fs)); }
+
+/* =========================================================
+   Randlose Anzeige (ab Android 15 Pflicht): Die Web-Ansicht reicht unter
+   Status- und Navigationsleiste. Oben/unten siehe .fw-header, body, .fw-fab.
+   ========================================================= */
+:root{
+  --sa-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sa-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --sa-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+}
+/* Querformat: Kameraausschnitt und seitliche Navigationsleiste */
+body{ padding-left: var(--sa-left); padding-right: var(--sa-right); }
+.fw-fab{ right: calc(18px + var(--sa-right)); }
+.fw-overlay{ padding-left: max(14px, var(--sa-left)); padding-right: max(14px, var(--sa-right)); }
+/* Beim Scrollen soll kein Text hinter Uhrzeit und Akku durchlaufen */
+body::before{
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--sa-top);
+  background: var(--paper-2); z-index: 45; pointer-events: none;
+}
+@media print{ body::before{ display: none; } }

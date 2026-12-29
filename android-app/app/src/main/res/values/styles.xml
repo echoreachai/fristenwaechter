@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Bis Android 14: Statusleiste durchsichtig, die App zeichnet dahinter.
+             Ab Android 15 ist das immer so, der Wert wird dort ignoriert. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
 
 
