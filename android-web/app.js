@@ -44,7 +44,7 @@ const IMPRINT_URL = "https://echoreachai.github.io/fristenwaechter/impressum.htm
 
 // Stand der App-Webdateien — steht unten im Menü, damit man im Test
 // sofort sieht, ob der neue Build läuft.
-const APP_WEB_VERSION = "2026-12-21a-android";
+const APP_WEB_VERSION = "2026-12-29a-android";
 
 // In der iOS-App stellt die Capacitor-Bridge nur window.Capacitor.nativePromise
 // bereit. Capacitor.registerPlugin() gibt es dort NICHT — das kommt aus dem
@@ -4268,7 +4268,10 @@ const A11Y_KEY = "fw_a11y";
 const A11Y_DEFAULTS = { theme: "auto", contrast: "auto", textSize: "auto", motion: "auto" };
 const IS_IOS_DEVICE = IS_IOS_APP || /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const StatusBarPlugin = IS_NATIVE_APP ? nativePlugin("StatusBar") : null;
+// Android: SystemBars ist in Capacitor eingebaut. Das Plugin @capacitor/status-bar ist dort
+// bewusst nicht enthalten (siehe includePlugins in capacitor.config.json), weil es Aufrufe
+// nutzt, die seit Android 15 veraltet sind (Meldung in der Google Play Console).
+const SystemBarsPlugin = IS_NATIVE_APP ? nativePlugin("SystemBars") : null;
 
 function loadA11y() {
   try {
@@ -4325,11 +4328,11 @@ function applyA11y() {
   // Browser-/Systemleiste (Android-Chrome, installierte PWA)
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", r.theme === "dark" ? (r.contrast === "more" ? "#000000" : "#171E27") : "#1D2B3A");
-  // iOS-App: Uhrzeit/Akku in der Statusleiste hell auf dunklem Design, dunkel auf hellem
-  if (StatusBarPlugin) {
+  // Status- und Navigationsleiste: helle Symbole auf dunklem Design, dunkle auf hellem
+  if (SystemBarsPlugin) {
     try {
-      Promise.resolve(StatusBarPlugin.setStyle({ style: r.theme === "dark" ? "DARK" : "LIGHT" })).catch(() => {});
-    } catch (e) { /* ältere App-Version ohne StatusBar-Plugin */ }
+      Promise.resolve(SystemBarsPlugin.setStyle({ style: r.theme === "dark" ? "DARK" : "LIGHT" })).catch(() => {});
+    } catch (e) { /* Leisten bleiben im Systemstil */ }
   }
   updateA11yDialogInfo(r);
 }
@@ -4626,10 +4629,6 @@ function updateImportHint() {
   banner.style.display = !done && entries.length === 0 ? "flex" : "none";
 }
 if (IS_ANDROID_APP) {
-  // Die Capacitor-Konfiguration legt die Web-Ansicht für iOS unter die
-  // Statusleiste; auf Android bleibt sie darunter (Abstände kommen per CSS).
-  if (StatusBarPlugin) Promise.resolve(StatusBarPlugin.setOverlaysWebView({ overlay: false })).catch(() => {});
-
   const banner = document.createElement("div");
   banner.className = "fw-notif-banner";
   banner.id = "fw-import-hint";

@@ -6,7 +6,14 @@
     "path": "android-app",
     "allowMixedContent": false,
     "captureInput": false,
-    "webContentsDebuggingEnabled": false
+    "webContentsDebuggingEnabled": false,
+    "includePlugins": [
+      "@capacitor/app",
+      "@capacitor/filesystem",
+      "@capacitor/local-notifications",
+      "@capacitor/share",
+      "@capgo/native-purchases"
+    ]
   },
   "plugins": {
     "StatusBar": {
